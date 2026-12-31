@@ -1,1 +1,264 @@
-Temporizador
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Temporizador de Catan</title>
+<meta name="claude:search" content="Temporizador de turnos para partidas de Catan entre amigos. Cada jugador inicia sus 180 segundos después de tirar los dados y recibir recursos, o de inmediato si salió 7. La pantalla toma el color del jugador en turno y un hexágono se vacía con el tiempo. Reloj de turnos para juegos de mesa, con dados virtuales opcionales.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@600;700&family=Figtree:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{color-scheme:light;--bg:#b3261e;--ink:#fff;--sand:#f3e2b3;--dark:#2b1d10;background:var(--bg);color:var(--ink);font:16px/1.4 Figtree,system-ui,sans-serif;transition:background .35s}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+h1,h2,p{margin:0}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{min-height:100%;max-width:620px;margin:auto;display:flex;flex-direction:column;gap:12px;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#bar button{background:none;font-weight:600;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
+#net{font-size:14px;font-weight:600}
+#who{text-align:center}
+#who h1{font:700 clamp(38px,11vw,52px)/1.05 Grenze,Georgia,serif;overflow-wrap:anywhere}
+#who p{font-size:17px;margin-top:4px;min-height:1.4em}
+</style>
+<main id="app">
+<div id="bar"><span id="net">Solo este celular</span><button id="open" type="button">Ajustes</button></div>
+<header id="who" aria-live="polite"><h1 id="name"></h1><p id="hint"></p></header>
+<style>
+#hex{flex:1 1 240px;min-height:230px;display:grid;place-items:center;position:relative}
+#hex svg{position:absolute;inset:0;width:100%;height:100%}
+#hex .tile{fill:var(--sand)}#hex .rail{fill:none;stroke:var(--dark);stroke-opacity:.2;stroke-width:12}
+#hex .left{fill:none;stroke:var(--dark);stroke-width:12;stroke-linecap:butt}
+#face{position:relative;color:var(--dark);text-align:center}
+#time{font:700 clamp(64px,21vw,112px)/.95 Grenze,Georgia,serif;font-variant-numeric:tabular-nums}
+#sub{font-weight:600}
+.over #time{font-size:clamp(48px,16vw,86px)}
+.low #time,.over #time{color:#a8180f}.low .left,.over .left{stroke:#c4231a}
+.over #face{animation:throb 1s infinite}@keyframes throb{50%{transform:scale(1.06)}}
+#dice{display:flex;gap:10px;justify-content:center;margin-bottom:8px}
+#dice svg{position:static;width:48px;height:48px}
+</style>
+<section id="hex">
+<svg viewBox="0 0 200 220" aria-hidden="true"><path class="tile" d="M100 8 190 59V161L100 212 10 161V59Z"/><path class="rail" d="M100 20 180 65V155L100 200 20 155V65Z"/><path class="left" id="left" pathLength="100" stroke-dasharray="100" d="M100 20 180 65V155L100 200 20 155V65Z"/></svg>
+<div id="face"><div id="dice" hidden></div><div id="time" role="timer">3:00</div><div id="sub"></div></div>
+</section>
+<style>
+#acts{display:grid;gap:10px}
+#acts button{min-height:60px;border-radius:14px;font-weight:700;font-size:18px;padding:10px 16px}
+#acts .main{background:var(--ink);color:var(--bg)}
+#acts .alt{background:none;border:2px solid var(--ink)}
+#acts .link{min-height:44px;font-size:16px;font-weight:600;background:none;text-decoration:underline;text-underline-offset:4px}
+#order{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#order button{display:flex;align-items:center;gap:7px;border-radius:22px;padding:0 14px 0 10px;background:#0002;font-weight:600;max-width:100%}
+#order button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#order button[aria-current=true]{background:var(--ink);color:var(--bg)}
+#order button:disabled{opacity:1}
+.dot{width:16px;height:18px;flex:none;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+#order .dot{width:20px;height:22px;background:#fff;display:grid;place-items:center}
+#order .dot::after{content:"";width:15px;height:17px;background:var(--c);clip-path:inherit}
+</style>
+<div id="acts"></div>
+<nav id="order" aria-label="Orden de turnos"></nav>
+</main>
+
+<style>
+dialog{width:min(560px,100%);max-width:100%;max-height:92%;margin:auto auto 0;border:0;border-radius:20px 20px 0 0;background:#fbf3dc;color:#2b1d10;padding:18px max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+dialog::backdrop{background:#0009}
+dialog h2{font:700 25px/1.1 Grenze,Georgia,serif;margin:22px 0 8px}
+dialog .top{display:flex;justify-content:space-between;align-items:center}dialog .top h2{margin:0}
+dialog button{background:#2b1d10;color:#fff;border-radius:10px;padding:0 16px;font-weight:600}
+dialog .soft{background:#e8d8a9;color:#2b1d10}
+dialog input:not([type=checkbox]){height:44px;border:2px solid #8c7444;border-radius:10px;background:#fff;padding:0 12px;font-size:16px;width:100%}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}.row button{flex:none;padding:0 13px}
+.row .color{width:44px;padding:0;border:3px solid #2b1d10;background:var(--c)}
+label.line{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;font-weight:600}
+label.line input[type=checkbox]{width:26px;height:26px;accent-color:#2b1d10;flex:none}
+label.line input[type=number]{width:104px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#code{font:700 40px/1.1 Grenze,Georgia,serif}#say{font-weight:600;margin-top:8px}
+</style>
+<dialog id="set" aria-labelledby="st">
+<div class="top"><h2 id="st">Jugadores y orden</h2><button id="close" type="button">Listo</button></div>
+<div id="list" style="margin-top:14px"></div>
+<button id="add" class="soft" type="button">Agregar jugador</button>
+<h2>Turno</h2>
+<label class="line" for="secs">Segundos por turno<input id="secs" type="number" inputmode="numeric" min="10" max="1800" step="10"></label>
+<label class="line" for="virt">Dados virtuales<input id="virt" type="checkbox"></label>
+<label class="line" for="snd">Sonido y vibración en este celular<input id="snd" type="checkbox"></label>
+<h2>Sala compartida</h2>
+<p id="noroom">En esta versión cada celular lleva su propio temporizador.</p>
+<div id="room">
+<div id="out"><p>Todos ven el mismo reloj y cualquiera lo activa desde su celular. Usa apodos: la sala pasa por un servidor público.</p>
+<div class="btns"><button id="make" type="button">Crear sala</button></div>
+<div class="row" style="margin-top:12px"><input id="join" aria-label="Código de la sala" placeholder="Código de la sala" maxlength="8" autocapitalize="characters" autocomplete="off"><button id="go" class="soft" type="button">Unirme</button></div></div>
+<div id="in"><p>Código de la sala</p><p id="code"></p><div class="btns"><button id="copy" type="button">Copiar enlace</button><button id="leave" class="soft" type="button">Salir de la sala</button></div></div>
+</div>
+<p id="say" role="status"></p>
+<h2>Partida</h2>
+<button id="reset" class="soft" type="button">Empezar de nuevo</button>
+</dialog>
+
+<script>
+{
+// Servidor de mensajes MQTT para la sala. Todos los celulares deben usar el mismo.
+const BROKER='wss://broker.emqx.io:8084/mqtt';
+const MQTT_JS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
+const COLORS=[['#b3261e','#fff'],['#1c56a6','#fff'],['#e87a12','#1f1206'],['#f4f1e8','#2b1d10'],['#22703a','#fff'],['#6b4226','#fff']];
+const $=i=>document.getElementById(i);
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const num=(v,a,b,d)=>Number.isFinite(+v)&&v!==null&&v!==''?Math.min(b,Math.max(a,+v)):d;
+const fresh=()=>({players:[1,2,3,4].map((n,i)=>({name:'Jugador '+n,color:i})),turn:0,secs:180,virt:false,phase:'wait',end:0,left:180000,seven:false,roll:null,back:null});
+
+// Lo que llega de otros celulares o del almacenamiento se valida siempre.
+function clean(s){
+  const f=fresh();if(!s||typeof s!=='object')return f;
+  let p=Array.isArray(s.players)?s.players.slice(0,6).map(x=>({name:String(x?.name??'').slice(0,18),color:Math.floor(num(x?.color,0,5,0))})):[];
+  if(p.length<2)p=f.players;
+  const turn=v=>Math.floor(num(v,0,p.length-1,0)),secs=Math.round(num(s.secs,10,1800,180)),die=v=>Math.floor(num(v,1,6,1));
+  return{players:p,turn:turn(s.turn),secs,virt:!!s.virt,phase:['wait','run','pause'].includes(s.phase)?s.phase:'wait',end:num(s.end,0,9e15,0),left:num(s.left,-36e5,18e5,secs*1000),seven:!!s.seven,roll:Array.isArray(s.roll)?[die(s.roll[0]),die(s.roll[1])]:null,back:s.back&&typeof s.back==='object'?{turn:turn(s.back.turn),left:num(s.back.left,-36e5,18e5,0),seven:!!s.back.seven,roll:Array.isArray(s.back.roll)?[die(s.back.roll[0]),die(s.back.roll[1])]:null}:null};
+}
+let S=clean(store.get('catan')),sound=store.get('catan-sound')!==false;
+let net=null,room=null,ready=true,online=false,wait=0;
+const me=Math.random().toString(36).slice(2);
+const can=()=>!room||(online&&ready);
+const left=()=>S.phase==='run'?S.end-Date.now():S.phase==='pause'?S.left:S.secs*1000;
+const label=p=>p.name.trim()||'Sin nombre';
+
+function send(){if(net&&online)net.publish('temporizador-turnos/v1/'+room,JSON.stringify({from:me,now:Date.now(),s:S}),{retain:true,qos:0})}
+function put(ch){if(!can())return;S=clean({...S,...ch});store.set('catan',S);send();render()}
+
+const start=(seven,roll=S.roll)=>put({phase:'run',end:Date.now()+S.secs*1000,seven,roll,back:null});
+const next=()=>put({turn:(S.turn+1)%S.players.length,phase:'wait',seven:false,roll:null,back:{turn:S.turn,left:left(),seven:S.seven,roll:S.roll}});
+const DO={
+  got(){start(false)},seven(){start(true)},
+  roll(){const d=()=>1+Math.floor(Math.random()*6),r=[d(),d()];r[0]+r[1]===7?start(true,r):put({roll:r})},
+  pause(){put({phase:'pause',left:left()})},
+  go(){put({phase:'run',end:Date.now()+S.left})},
+  next,
+  undo(){const b=S.back;if(b)put({...b,phase:'pause',back:null})}
+};
+
+let ctx;
+function tone(f,ms,v=.25){
+  if(!sound)return;
+  if(ctx&&ctx.state==='running'){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+ms/1000);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+ms/1000)}
+}
+const buzz=p=>{try{if(sound)navigator.vibrate?.(p)}catch{}};
+let lock=null,locking=false;
+async function awake(){if(lock||locking||document.hidden)return;locking=true;try{lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}catch{}locking=false}
+addEventListener('pointerdown',()=>{try{ctx??=new(window.AudioContext||window.webkitAudioContext)();if(ctx.state!=='running')ctx.resume()}catch{}awake()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake()});
+
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+const die=n=>`<svg viewBox="0 0 48 48" role="img" aria-label="${n}"><rect x="2" y="2" width="44" height="44" rx="9" fill="#fff" stroke="#2b1d10" stroke-width="3"/>${PIPS[n].map(i=>`<circle cx="${12+i%3*12}" cy="${12+Math.floor(i/3)*12}" r="4.4" fill="#b3261e"/>`).join('')}</svg>`;
+
+let last=null,shown='',swapped=-1e4;
+function tick(){
+  const ms=left(),run=S.phase==='run',s=ms>0?Math.ceil(ms/1000):-Math.floor(-ms/1000),a=Math.abs(s);
+  $('time').textContent=(ms<=0&&a?'+':'')+Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
+  $('left').style.strokeDashoffset=100-Math.max(0,Math.min(100,ms/(S.secs*10)));
+  const busy=S.phase!=='wait';
+  document.body.classList.toggle('low',busy&&ms>0&&s<=30);
+  document.body.classList.toggle('over',busy&&ms<=0);
+  $('sub').textContent=S.phase==='pause'?'En pausa':ms<=0?'Se acabó el tiempo':S.phase==='wait'&&S.roll?'Salió '+(S.roll[0]+S.roll[1]):'';
+  if(run&&last!==null&&last>s&&last-s<=2){
+    if(last>0&&s<=0){tone(440,1200,.5);buzz([400,150,400])}
+    else if(s===30){tone(660,300);buzz(200)}
+    else if(s>0&&s<=10)tone(880,120);
+  }
+  last=run?s:null;
+}
+function render(){
+  const p=S.players[S.turn],c=COLORS[p.color],w=S.phase==='wait',ok=can();
+  document.body.style.setProperty('--bg',c[0]);document.body.style.setProperty('--ink',c[1]);
+  $('name').textContent=label(p);
+  $('hint').textContent=w?(S.virt&&!S.roll?'Tira los dados':S.roll?'Repartan recursos y luego inicia':'Tira los dados, recibe tus recursos y luego inicia'):S.seven?'Salió 7: descarten los que tengan más de 7 cartas y mueve al ladrón':'Comercia, construye y termina tu turno';
+  $('dice').hidden=!S.roll;$('dice').innerHTML=S.roll?S.roll.map(die).join(''):'';
+  const b=w?[...(S.virt&&!S.roll?[['roll','main','Tirar dados']]:[['got','main','Ya recibí recursos: iniciar'],...(S.virt?[]:[['seven','alt','Salió 7: iniciar ya']])]),...(S.back?[['undo','link','Volver al turno anterior']]:[])]
+    :S.phase==='run'?[['next','main','Terminar turno'],['pause','alt','Pausar']]:[['go','main','Continuar'],['next','alt','Terminar turno']];
+  const html=b.map(([k,cl,t])=>`<button type="button" class="${cl}" data-do="${k}"${ok?'':' disabled'}>${t}</button>`).join('');
+  if(html!==shown){$('acts').innerHTML=shown=html;swapped=performance.now()}
+  $('order').replaceChildren(...S.players.map((q,i)=>{const e=document.createElement('button'),d=document.createElement('i'),n=document.createElement('span');e.type='button';e.dataset.turn=i;e.disabled=!w||!ok;e.setAttribute('aria-current',i===S.turn);d.className='dot';d.style.setProperty('--c',COLORS[q.color][0]);n.textContent=label(q);e.append(d,n);return e}));
+  $('net').textContent=!room?'Solo este celular':!online?'Reconectando a '+room+'…':!ready?'Entrando a '+room+'…':'Sala '+room;
+  settings();tick();
+}
+function settings(){
+  if(!$('list').contains(document.activeElement)||document.activeElement.tagName!=='INPUT'||$('list').children.length!==S.players.length)
+    $('list').replaceChildren(...S.players.map((q,i)=>{
+      const r=document.createElement('div');r.className='row';
+      r.innerHTML=`<button type="button" class="color" data-k="color" aria-label="Cambiar color"></button><input id="p${i}" maxlength="18" aria-label="Nombre del jugador ${i+1}" autocomplete="off"><button type="button" class="soft" data-k="up" aria-label="Subir en el orden"${i?'':' disabled'}>↑</button><button type="button" class="soft" data-k="del" aria-label="Quitar jugador"${S.players.length>2?'':' disabled'}>×</button>`;
+      r.dataset.i=i;r.firstChild.style.setProperty('--c',COLORS[q.color][0]);r.children[1].value=q.name;return r}));
+  if(document.activeElement!==$('secs'))$('secs').value=S.secs;
+  $('virt').checked=S.virt;$('snd').checked=sound;$('add').disabled=S.players.length>5;
+  $('out').hidden=!!room;$('in').hidden=!room;$('code').textContent=room||'';
+}
+
+// Un doble toque, o dos personas a la vez, no debe activar el botón que acaba de aparecer.
+$('acts').onclick=e=>{const b=e.target.closest('[data-do]');if(b&&performance.now()-swapped>600)DO[b.dataset.do]()};
+$('order').onclick=e=>{const b=e.target.closest('[data-turn]');if(b)put({turn:+b.dataset.turn,roll:null,back:null})};
+$('open').onclick=()=>{$('say').textContent='';settings();$('set').showModal()};
+$('close').onclick=()=>$('set').close();
+$('set').onclick=e=>{if(e.target===$('set'))$('set').close()};
+$('set').onclose=render;
+$('list').oninput=e=>{const i=+e.target.closest('.row').dataset.i;put({players:S.players.map((q,j)=>j===i?{...q,name:e.target.value}:q)})};
+$('list').onclick=e=>{
+  const b=e.target.closest('[data-k]');if(!b)return;
+  const i=+b.closest('.row').dataset.i,p=S.players.map(q=>({...q})),cur=p[S.turn];
+  if(b.dataset.k==='color'){const old=p[i].color,free=[1,2,3,4,5].map(n=>(old+n)%6).find(n=>!p.some(q=>q.color===n));if(free===undefined)p[i].color=(old+1)%6,p.forEach((q,j)=>{if(j!==i&&q.color===p[i].color)q.color=old});else p[i].color=free}
+  if(b.dataset.k==='up'&&i)[p[i-1],p[i]]=[p[i],p[i-1]];
+  if(b.dataset.k==='del'){p.splice(i,1);const t=p.indexOf(cur);return put(t<0?{players:p,turn:i%p.length,phase:'wait',roll:null,back:null}:{players:p,turn:t,back:null})}
+  put({players:p,turn:p.indexOf(cur),back:null});
+};
+$('add').onclick=()=>{const c=[0,1,2,3,4,5].find(n=>!S.players.some(q=>q.color===n))??0;put({players:[...S.players,{name:'Jugador '+(S.players.length+1),color:c}]})};
+$('secs').onchange=e=>{put({secs:Math.round(num(e.target.value,10,1800,180))});e.target.value=S.secs};
+$('virt').onchange=e=>put({virt:e.target.checked,...(S.phase==='wait'?{roll:null}:{})});
+$('snd').onchange=e=>{sound=e.target.checked;store.set('catan-sound',sound);tone(660,200)};
+$('reset').onclick=()=>{put({turn:0,phase:'wait',roll:null,seven:false,back:null});$('set').close()};
+
+// Sala
+const lib=()=>window.mqtt?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=MQTT_JS;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
+function leave(){net?.end(true);net=null;room=null;online=false;ready=true;clearTimeout(wait);history.replaceState(null,'',location.pathname+location.search);render()}
+async function enter(code,mine){
+  if(net)net.end(true);net=null;room=code;online=false;ready=false;render();
+  try{await lib()}catch{if(room===code){leave();$('say').textContent='No se pudo conectar. Revisa tu internet e intenta de nuevo.'}return}
+  if(room!==code||net)return;
+  history.replaceState(null,'','#'+code);
+  const c=net=window.mqtt.connect(BROKER,{clientId:'tt-'+me,reconnectPeriod:2000,connectTimeout:8000,keepalive:20,queueQoSZero:false,resubscribe:false});
+  const T='temporizador-turnos/v1/'+code;let first=true;
+  c.on('connect',()=>{if(c!==net)return;online=true;ready=false;
+    c.subscribe(T,{qos:0},err=>{if(c!==net||err)return;
+      if(mine&&first){first=false;ready=true;send();render();return}
+      first=false;clearTimeout(wait);wait=setTimeout(()=>{ready=true;render()},2500);render()})});
+  c.on('close',()=>{if(c===net&&online){online=false;ready=false;render()}});
+  c.on('message',(t,buf,pkt)=>{
+    if(c!==net||t!==T)return;
+    let m;try{m=JSON.parse(buf.toString())}catch{return}
+    if(!m||!m.s)return;
+    S=clean(m.s);
+    // Compensa relojes distintos entre celulares cuando el mensaje es en vivo.
+    if(!pkt.retain&&m.from!==me&&Number.isFinite(m.now))S.end+=Date.now()-m.now;
+    ready=true;clearTimeout(wait);store.set('catan',S);render();
+  });
+}
+const AZ='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',okCode=v=>/^[A-Z0-9]{8}$/.test(v);
+$('make').onclick=()=>{$('say').textContent='';enter([...crypto.getRandomValues(new Uint8Array(8))].map(n=>AZ[n%32]).join(''),true)};
+$('go').onclick=()=>{const v=$('join').value.trim().toUpperCase();if(!okCode(v)){$('say').textContent='El código tiene 8 letras o números.';return}$('say').textContent='';enter(v,false)};
+$('leave').onclick=leave;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('say').textContent='Enlace copiado.'}catch{$('say').textContent='No se pudo copiar. Comparte el código: '+room}};
+const inClaude=!!window.claude||/claude/.test(location.hostname);
+$('room').hidden=inClaude;$('noroom').hidden=!inClaude;
+const h=location.hash.slice(1).toUpperCase();
+addEventListener('hashchange',()=>{const v=location.hash.slice(1).toUpperCase();if(!inClaude&&okCode(v)&&v!==room)enter(v,false)});
+render();setInterval(tick,200);
+if(!inClaude&&okCode(h))enter(h,false);
+}
+</script>
+</body>
+</html>
