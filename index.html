@@ -81,6 +81,9 @@ dialog input:not([type=checkbox]){height:44px;border:2px solid #8c7444;border-ra
 label.line{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;font-weight:600}
 label.line input[type=checkbox]{width:26px;height:26px;accent-color:#2b1d10;flex:none}
 label.line input[type=number]{width:104px}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 14px}.pick p{grid-column:1/-1;font-size:14px}
+.pick button{display:flex;align-items:center;gap:7px;padding:0 8px;background:#e8d8a9;color:#2b1d10;font-size:15px}.pick button[aria-pressed=true]{outline:3px solid #2b1d10}
+.pick .dot{background:var(--c)}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #code{font:700 40px/1.1 Grenze,Georgia,serif}#say{font-weight:600;margin-top:8px}
 </style>
@@ -111,6 +114,7 @@ label.line input[type=number]{width:104px}
 const BROKER='wss://broker.emqx.io:8084/mqtt';
 const MQTT_JS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const COLORS=[['#b3261e','#fff'],['#1c56a6','#fff'],['#e87a12','#1f1206'],['#f4f1e8','#2b1d10'],['#22703a','#fff'],['#6b4226','#fff']];
+const NAMES=['Rojo','Azul','Anaranjado','Blanco','Verde','Café'],SHOW=[0,1,4,5,3,2];
 const $=i=>document.getElementById(i);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const num=(v,a,b,d)=>Number.isFinite(+v)&&v!==null&&v!==''?Math.min(b,Math.max(a,+v)):d;
@@ -120,7 +124,10 @@ const fresh=()=>({players:[1,2,3,4].map((n,i)=>({name:'Jugador '+n,color:i})),tu
 function clean(s){
   const f=fresh();if(!s||typeof s!=='object')return f;
   let p=Array.isArray(s.players)?s.players.slice(0,6).map(x=>({name:String(x?.name??'').slice(0,18),color:Math.floor(num(x?.color,0,5,0))})):[];
-  if(p.length<2)p=f.players;
+  if(!p.length)p=f.players;
+  // De 3 a 6 jugadores, cada uno con un color distinto.
+  while(p.length<3)p.push({name:'Jugador '+(p.length+1),color:p[0].color});
+  const used=new Set();for(const q of p){if(used.has(q.color))q.color=SHOW.find(n=>!used.has(n)&&!p.some(o=>o.color===n));used.add(q.color)}
   const turn=v=>Math.floor(num(v,0,p.length-1,0)),secs=Math.round(num(s.secs,10,1800,180)),die=v=>Math.floor(num(v,1,6,1));
   return{players:p,turn:turn(s.turn),secs,virt:!!s.virt,phase:['wait','run','pause'].includes(s.phase)?s.phase:'wait',end:num(s.end,0,9e15,0),left:num(s.left,-36e5,18e5,secs*1000),seven:!!s.seven,roll:Array.isArray(s.roll)?[die(s.roll[0]),die(s.roll[1])]:null,back:s.back&&typeof s.back==='object'?{turn:turn(s.back.turn),left:num(s.back.left,-36e5,18e5,0),seven:!!s.back.seven,roll:Array.isArray(s.back.roll)?[die(s.back.roll[0]),die(s.back.roll[1])]:null}:null};
 }
@@ -159,7 +166,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake()});
 const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 const die=n=>`<svg viewBox="0 0 48 48" role="img" aria-label="${n}"><rect x="2" y="2" width="44" height="44" rx="9" fill="#fff" stroke="#2b1d10" stroke-width="3"/>${PIPS[n].map(i=>`<circle cx="${12+i%3*12}" cy="${12+Math.floor(i/3)*12}" r="4.4" fill="#b3261e"/>`).join('')}</svg>`;
 
-let last=null,shown='',swapped=-1e4;
+let picking=-1,last=null,shown='',swapped=-1e4;
 function tick(){
   const ms=left(),run=S.phase==='run',s=ms>0?Math.ceil(ms/1000):-Math.floor(-ms/1000),a=Math.abs(s);
   $('time').textContent=(ms<=0&&a?'+':'')+Math.floor(a/60)+':'+String(a%60).padStart(2,'0');
@@ -190,11 +197,15 @@ function render(){
   settings();tick();
 }
 function settings(){
-  if(!$('list').contains(document.activeElement)||document.activeElement.tagName!=='INPUT'||$('list').children.length!==S.players.length)
-    $('list').replaceChildren(...S.players.map((q,i)=>{
+  if(!$('list').contains(document.activeElement)||document.activeElement.tagName!=='INPUT'||$('list').querySelectorAll('.row').length!==S.players.length)
+    $('list').replaceChildren(...S.players.flatMap((q,i)=>{
       const r=document.createElement('div');r.className='row';
-      r.innerHTML=`<button type="button" class="color" data-k="color" aria-label="Cambiar color"></button><input id="p${i}" maxlength="18" aria-label="Nombre del jugador ${i+1}" autocomplete="off"><button type="button" class="soft" data-k="up" aria-label="Subir en el orden"${i?'':' disabled'}>↑</button><button type="button" class="soft" data-k="del" aria-label="Quitar jugador"${S.players.length>2?'':' disabled'}>×</button>`;
-      r.dataset.i=i;r.firstChild.style.setProperty('--c',COLORS[q.color][0]);r.children[1].value=q.name;return r}));
+      r.innerHTML=`<button type="button" class="color" data-k="color" aria-label="Color: ${NAMES[q.color]}. Cambiar" aria-expanded="${i===picking}"></button><input id="p${i}" maxlength="18" aria-label="Nombre del jugador ${i+1}" autocomplete="off"><button type="button" class="soft" data-k="up" aria-label="Subir en el orden"${i?'':' disabled'}>↑</button><button type="button" class="soft" data-k="del" aria-label="Quitar jugador"${S.players.length>3?'':' disabled'}>×</button>`;
+      r.dataset.i=i;r.firstChild.style.setProperty('--c',COLORS[q.color][0]);r.children[1].value=q.name;
+      if(i!==picking)return[r];
+      const g=document.createElement('div');g.className='pick';g.dataset.i=i;
+      g.innerHTML=SHOW.map(n=>`<button type="button" data-c="${n}" aria-pressed="${n===q.color}"><i class="dot" style="--c:${COLORS[n][0]}"></i>${NAMES[n]}</button>`).join('')+'<p>Si otro jugador ya tiene ese color, se intercambian.</p>';
+      return[r,g]}));
   if(document.activeElement!==$('secs'))$('secs').value=S.secs;
   $('virt').checked=S.virt;$('snd').checked=sound;$('add').disabled=S.players.length>5;
   $('out').hidden=!!room;$('in').hidden=!room;$('code').textContent=room||'';
@@ -203,20 +214,24 @@ function settings(){
 // Un doble toque, o dos personas a la vez, no debe activar el botón que acaba de aparecer.
 $('acts').onclick=e=>{const b=e.target.closest('[data-do]');if(b&&performance.now()-swapped>600)DO[b.dataset.do]()};
 $('order').onclick=e=>{const b=e.target.closest('[data-turn]');if(b)put({turn:+b.dataset.turn,roll:null,back:null})};
-$('open').onclick=()=>{$('say').textContent='';settings();$('set').showModal()};
+$('open').onclick=()=>{$('say').textContent='';picking=-1;settings();$('set').showModal()};
 $('close').onclick=()=>$('set').close();
 $('set').onclick=e=>{if(e.target===$('set'))$('set').close()};
 $('set').onclose=render;
 $('list').oninput=e=>{const i=+e.target.closest('.row').dataset.i;put({players:S.players.map((q,j)=>j===i?{...q,name:e.target.value}:q)})};
 $('list').onclick=e=>{
+  document.activeElement?.blur();
+  const o=e.target.closest('[data-c]');
+  if(o){const i=+o.parentNode.dataset.i,n=+o.dataset.c,old=S.players[i].color;picking=-1;settings();return put({players:S.players.map((q,j)=>({...q,color:j===i?n:q.color===n?old:q.color}))})}
   const b=e.target.closest('[data-k]');if(!b)return;
   const i=+b.closest('.row').dataset.i,p=S.players.map(q=>({...q})),cur=p[S.turn];
-  if(b.dataset.k==='color'){const old=p[i].color,free=[1,2,3,4,5].map(n=>(old+n)%6).find(n=>!p.some(q=>q.color===n));if(free===undefined)p[i].color=(old+1)%6,p.forEach((q,j)=>{if(j!==i&&q.color===p[i].color)q.color=old});else p[i].color=free}
+  if(b.dataset.k==='color'){picking=picking===i?-1:i;return settings()}
+  picking=-1;
   if(b.dataset.k==='up'&&i)[p[i-1],p[i]]=[p[i],p[i-1]];
   if(b.dataset.k==='del'){p.splice(i,1);const t=p.indexOf(cur);return put(t<0?{players:p,turn:i%p.length,phase:'wait',roll:null,back:null}:{players:p,turn:t,back:null})}
   put({players:p,turn:p.indexOf(cur),back:null});
 };
-$('add').onclick=()=>{const c=[0,1,2,3,4,5].find(n=>!S.players.some(q=>q.color===n))??0;put({players:[...S.players,{name:'Jugador '+(S.players.length+1),color:c}]})};
+$('add').onclick=()=>{picking=-1;const c=SHOW.find(n=>!S.players.some(q=>q.color===n))??0;put({players:[...S.players,{name:'Jugador '+(S.players.length+1),color:c}]})};
 $('secs').onchange=e=>{put({secs:Math.round(num(e.target.value,10,1800,180))});e.target.value=S.secs};
 $('virt').onchange=e=>put({virt:e.target.checked,...(S.phase==='wait'?{roll:null}:{})});
 $('snd').onchange=e=>{sound=e.target.checked;store.set('catan-sound',sound);tone(660,200)};
